@@ -15,6 +15,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+import pandas as pd
+
+from sada import config
+
 
 @dataclass
 class TransitSystem:
@@ -81,4 +85,35 @@ class TransitSystem:
         """TODO (GHID.md, pasul 3): construiți sistemul din data/s0.csv, tabelul de
         încărcări și capacitățile din pachet. Cereți curse pe fereastră:
         trips[r] = n_trips_în_S0 * 15 / durata_ferestrei_în_minute."""
-        raise NotImplementedError("TransitSystem.from_files (GHID.md, pasul 3)")
+        import pandas as p
+
+        win = cfg["controller"].get("window_min", 15)
+        t0, t1 = cfg["gtfs"]["window"]
+        total_min = (pd.Timedelta(t1) - pd.Timedelta(t0)).total_seconds()/60
+        n_win = total_min / win
+
+        s0 = pd.read_csv(cfg["data"]["s0"])
+        loads = pd.read_csv(cfg["data"]["loads"])
+        cap_mode = pd.read_csv(cfg["data"]["capacities"]).set_index("mode")["capacity"]\
+
+        s0 = s0[s0.route_id.isin(set(loads.route_id))]
+        g = s0.groupby("route_id").agg(n_trips=("n_trips", "sum"), n_dir=("direction_id", "nunique"),
+                                       vh=("vehicle_hours", "first"), mode=("mode", "first"),
+                                       name=("route_short_name", "first"))
+        routes = list(g.index)
+        trips, vh_per_trip, capacity = {}, {}, {}
+        for r, row in g.iterrows():
+            trips[r] = row.n_trips / row.n_dir / n_win
+            vh_window = row.vh / n_win
+            vh_per_trip[r] = vh_window / trips[r]
+            capacity[r] = float(cap_mode[row["mode"]])
+
+        demand = {(r.route_id, int(r.window)): float(r.passengers) for r in loads.itertuples()}
+        system = cls(routes, trips, vh_per_trip, capacity, demand, window_min=win)
+        system.mode = g["mode"].to_dict()
+        system.short_name = g["name"].astype(str).to_dict()
+        return system
+
+
+
+
