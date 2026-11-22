@@ -67,8 +67,60 @@ class SimpleRuleController(Controller):
 
 
 class GAController(SimpleRuleController):
-    """La fel ca SimpleRuleController, dar P rulează un algoritm genetic care
-    caută alocarea întreagă de curse pe linii (vedeți ga_alloc.py). TODO pasul 5."""
+        """La fel ca SimpleRuleController (M și A sunt aceleași), dar P rulează un
+        algoritm genetic care caută alocarea întreagă de curse pe toate liniile
+        deodată (ga_alloc.allocate), nu doar o mutare."""
 
-    def plan(self, assessment, t):
-        raise NotImplementedError("GAController.plan (GHID.md, pasul 5)")
+        def _init_(self, config: dict | None = None, log_path: str | Path | None = None,
+                     log_every_step: bool = False, rng=None):
+            super()._init_(config, log_path, log_every_step)
+            self.rng = rng if rng is not None else np.random.default_rng(self.k.config.get("seed"))
+
+        # ---- M: în plus pasageri, costuri, capacitati
+        def monitor(self, system, t):
+            m = super().monitor(system, t)#se mostenetese de la regula simpla
+            open_routes = list(m["load"])
+            if "s0_trips" not in self.k.state:  # K: e nev de orarul s0
+                self.k.state["s0_trips"] = {r: system.trips[r] for r in system.routes}
+            m["pax"] = {r: system.passengers(r) for r in open_routes}
+            m["vh_per_trip"] = {r: system.vh_per_trip[r] for r in open_routes}
+            m["capacity"] = {r: system.capacity[r] for r in open_routes}
+            m["budget_vh"] = system.budget_vh
+            return m
+
+        def analyze(self, m, t):
+            a = super().analyze(m, t) #se mostenetese de la regula simpla
+            a["m"] = m  # GA mai primeste inclusiv toate masuratorile
+            return a
+
+        # ---- P: algoritm genetic
+        def plan(self, a, t):
+            if not a["over"]:  # daca nu e aglomerare nu se schimba nimic
+                return None
+            m = a["m"]
+            state = {
+                "routes": list(m["load"]),
+                "trips": m["trips"],
+                "s0_trips": self.k.state["s0_trips"],
+                "pax": m["pax"],
+                "vh_per_trip": m["vh_per_trip"],
+                "capacity": m["capacity"],
+                "budget_vh": m["budget_vh"],
+                "window_min": self.window_min,
+                "scale": 16,
+            }
+            new = allocate(state, self.k.config, self.rng)
+            changes = {r: round(float(new[r] - m["trips"][r]), 4)
+                       for r in new if abs(new[r] - m["trips"][r]) > 1e-9}
+            if not changes:
+                return None
+            return {"allocation": new, "changes": changes}
+
+        # ---- E: Execute
+        def execute(self, system, action, t):
+            for r, n in action["allocation"].items():
+                system.trips[r] = n
+            rest = system.budget_vh - system.used_vehicle_hours()
+            if rest > 1e-9:
+                worst = max(action["allocation"], key=lambda r: system.load_factor(r))
+                system.trips[worst] += rest / system.vh_per_trip[worst]
