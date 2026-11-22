@@ -5,6 +5,9 @@ Ambele lucrează pe ferestre de 15 minute simulate, primesc un
 (folosiți system.move_trip, care convertește prin ore-vehicul). Diferă doar în
 etapa P (cum calculează noua alocare).
 """
+import numpy as np
+from sada.p4.ga_alloc import allocate
+from pathlib import Path
 from __future__ import annotations
 
 from sada.mapek import Controller
