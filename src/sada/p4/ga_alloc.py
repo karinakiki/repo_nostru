@@ -92,7 +92,7 @@ def allocate(state: dict, cfg: dict, rng) -> dict:
            capacity, budget_vh, window_min, scale
     cfg:   controller-ul din config; parametrii GA în cfg["ga"] (altfel DEFAULTS)
     """
-    p = {*DEFAULTS, *(cfg.get("ga") or {})}
+    p = {**DEFAULTS, **(cfg.get("ga") or {})}
     routes = list(state["routes"])
     arr = lambda d: np.array([float(d[r]) for r in routes])
     scale = state["scale"]

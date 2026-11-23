@@ -5,10 +5,11 @@ Ambele lucrează pe ferestre de 15 minute simulate, primesc un
 (folosiți system.move_trip, care convertește prin ore-vehicul). Diferă doar în
 etapa P (cum calculează noua alocare).
 """
+from __future__ import annotations
+
 import numpy as np
 from sada.p4.ga_alloc import allocate
 from pathlib import Path
-from __future__ import annotations
 
 from sada.mapek import Controller
 
@@ -74,9 +75,9 @@ class GAController(SimpleRuleController):
         algoritm genetic care caută alocarea întreagă de curse pe toate liniile
         deodată (ga_alloc.allocate), nu doar o mutare."""
 
-        def _init_(self, config: dict | None = None, log_path: str | Path | None = None,
+        def __init__(self, config: dict | None = None, log_path: str | Path | None = None,
                      log_every_step: bool = False, rng=None):
-            super()._init_(config, log_path, log_every_step)
+            super().__init__(config, log_path, log_every_step)
             self.rng = rng if rng is not None else np.random.default_rng(self.k.config.get("seed"))
 
         # ---- M: în plus pasageri, costuri, capacitati
