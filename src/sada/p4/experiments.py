@@ -47,3 +47,46 @@ def routes_in_zone(stop_routes, population, zone: str, routes) -> list:
     """Liniile controlate care au cel putin o statie în zona."""
     z = stop_zones(stop_routes, population)
     return sorted(set(stop_routes[(z == zone) & stop_routes.route_id.isin(routes)].route_id))
+
+def window_of(time_str: str, start: str = "07:00:00", window_min: int = 15) -> int:
+    """'07:30:00' -> 2."""
+    minutes = (pd.Timedelta(time_str) - pd.Timedelta(start)).total_seconds() / 60
+    return int(minutes // window_min)
+
+def closure_shares(stop_routes, closed: str, routes) -> dict:
+    """ce facem cand se inchide o linie, unde merg pasagerii"""
+    stops = lambda r: set(stop_routes.loc[stop_routes.route_id == r, "stop_id"])
+    mine = stops(closed)
+    common = {r: len(mine & stops(r)) for r in routes if r != closed}
+    common = {r: n for r, n in common.items() if n > 0}
+    total = sum(common.values())
+    return {r: n / total for r, n in common.items()} if total else {}
+
+def apply_perturbations(system, scenario: dict, w: int, stop_routes, population,
+                        n_windows: int = 8, start: str = "07:00:00") -> list:
+    """se aplica perturbarile care incep in fereastra w"""
+    events = []
+
+    lc = scenario.get("line_closure")#scenariu de inchidere linie
+    if lc and window_of(lc["from"], start, system.window_min) == w: #startul de inchidere a liniei, daca 7.30, w este 2
+        r = route_id_of(system, lc["route"]) #se ia ruta completa
+        shares = closure_shares(stop_routes, r, system.routes) #redistribuirea pasagerilor
+        for ww in range(w, n_windows):
+            pax = system.demand.get((r, ww), 0.0) #se verifica cati pasageri are linia
+            for dst, s in shares.items(): #pentru fiecare destinatie, cu pondere s, se adauga pasageri pe o linie
+                system.demand[(dst, ww)] = system.demand.get((dst, ww), 0.0) + s * pax
+            system.demand[(r, ww)] = 0.0 #linia afectata are 0 pasageri acum
+        system.close_route(r, release_vehicles=lc.get("release_vehicles", True))#linia se inchide si vehiculele sunt eliberate
+        events.append({"closed": r, "passengers_to": {k: round(v, 3) for k, v in shares.items()}})
+
+    di = scenario.get("demand_increase") # creste cererea
+    if di and window_of(di["from"], start, system.window_min) == w: #fereastra in care are loc perturbarea
+        hit = routes_in_zone(stop_routes, population, di["zone"], system.routes)#liniile care au cel putin o statie in zona
+        for r in hit:
+            system.demand_factor[r] = system.demand_factor.get(r, 1.0) * di["factor"] # factorul de cerere este de 1.2, adica acel 20%
+        events.append({"demand_x": di["factor"], "zone": di["zone"], "routes": hit})
+
+    return events
+
+def run_one(scenario: dict, variant: dict, rng, seed: int) -> dict:
+    raise NotImplementedError("sada.p4.experiments.run_one (GHID.md, pasul 8)")
