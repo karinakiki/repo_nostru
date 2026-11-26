@@ -98,6 +98,11 @@ def run_one(scenario: dict, variant: dict, rng, seed: int) -> dict:
     n_windows = 8
 
     system = TransitSystem.from_files(cfg)
+    if cfg["experiment"].get("demand_noise") == "poisson":
+        demand_rng = np.random.default_rng(seed=seed)
+        for key, mean in system.demand.items(): # ("R_AB_13", 0): 117.4 in paranteza este linia cu fereasta, mean este medie de pasageri IN CEA MAI AGLOMERATA SECTIUNE'
+
+            system.demand[key] = float(demand_rng.poisson(mean))
     stop_routes, population =  load_coverage_data(cfg)
 
 
