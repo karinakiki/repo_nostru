@@ -14,9 +14,13 @@ Schița:
 """
 from __future__ import annotations
 
+
 import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
+from sada.p4.system import TransitSystem
+from sada.p4.controller import SimpleRuleController, GAController
+from sada.p4.coverage import load_coverage_data, coverage_now
 
 def route_id_of(system, name: str) -> str:
     """numele liniei este preluat prescurtat, adica 9 pentru tramvai si este transformat in denumire completa"""
@@ -89,4 +93,55 @@ def apply_perturbations(system, scenario: dict, w: int, stop_routes, population,
     return events
 
 def run_one(scenario: dict, variant: dict, rng, seed: int) -> dict:
-    raise NotImplementedError("sada.p4.experiments.run_one (GHID.md, pasul 8)")
+    cfg = scenario["_cfg"]
+    ctrl_cfg = cfg["controller"]
+    n_windows = 8
+
+    system = TransitSystem.from_files(cfg)
+    stop_routes, population =  load_coverage_data(cfg)
+
+
+    #aici este definit tipul de controller
+    kind = variant["controller"]
+    if kind == "fixed":
+        ctrl = None
+    elif kind == "rule":
+        ctrl = SimpleRuleController(ctrl_cfg)
+    elif kind == "ga":
+        ctrl = GAController(cfg, rng=rng)
+    else:
+        raise ValueError("Unknown controller type")
+    trips_total = 0.0
+    trips_over = 0.0
+    wait_x_pax = 0.0
+    pax_total = 0.0
+    vh_total = 0.0
+    coverages = []
+
+    for w in range(n_windows):
+        system.window = w
+        apply_perturbations(system, scenario, w, stop_routes, population)
+
+        for r in system.routes:
+            if r in system.closed:
+                continue
+            pax = system.passengers(r)
+            trips = system.trips[r]
+            load = system.load_factor(r)
+            trips_total += trips
+            if load > 1:
+                trips_over += trips
+            wait_x_pax = pax*(system.headway_min(r))/2
+            pax_total += pax*system.headway_min(r)/2
+        vh_total += system.used_vehicle_hours()
+        coverages.append(coverage_now(system, stop_routes, population, ctrl_cfg))
+
+        if ctrl is not None:
+            ctrl.step(system, w)
+
+    return {
+            "overcrowded_trip_pct": trips_over / max(trips_total, 1e-9) * 100,
+        "mean_wait_min": wait_x_pax / max(pax_total,1e-9),
+        "vehicle_hours": vh_total,
+        "coverage_pct": np.mean(coverages) * 100,
+        }

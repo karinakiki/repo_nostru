@@ -34,8 +34,8 @@ controller:
 
 scenarios:
   s0_normal:        {}
-  inchidere_linie:  {line_closure: {route: "TODO", from: "07:30:00"}}
-  cerere_zona_20:   {demand_increase: {zone: "TODO", factor: 1.2, from: "07:45:00"}}
+  inchidere_linie:  {line_closure: {route: "9", from: "07:30:00"}}
+  cerere_zona_20:   {demand_increase: {zone: "Complexul Studențesc", factor: 1.2, from: "07:45:00"}}
 
 variants:
   orar_fix:   {controller: fixed}
