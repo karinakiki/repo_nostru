@@ -5,7 +5,7 @@ la predare trebuie să fie complet (sursă, data obținerii, licență).
 
 | Fișier | Sursă | Obținut la | Licență | Prelucrări |
 |---|---|---|---|---|
-| `exemplu.csv` | pachetul de date al disciplinei, folderul `common/` | 2026-10-05 | vezi DATA.md din pachet | niciuna |
+| `s0.csv` | pachetul de date al disciplinei, folderul `common/` | 2026-10-05 | vezi DATA.md din pachet | niciuna |
 
 Note:
 - Datele din OpenStreetMap se citează ca „© OpenStreetMap contributors”, licența ODbL.
