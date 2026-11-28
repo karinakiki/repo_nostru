@@ -72,6 +72,7 @@ class Controller:
 
     def log(self, **entry) -> None:
         self.k.history.append(entry)
+
         if self.log_path:
             with self.log_path.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, ensure_ascii=False, default=_to_jsonable) + "\n")

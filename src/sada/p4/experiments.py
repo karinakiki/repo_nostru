@@ -18,6 +18,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
+
+from sada.p4.baseline import headways
 from sada.p4.system import TransitSystem
 from sada.p4.controller import SimpleRuleController, GAController
 from sada.p4.coverage import load_coverage_data, coverage_now
@@ -92,7 +94,7 @@ def apply_perturbations(system, scenario: dict, w: int, stop_routes, population,
 
     return events
 
-def run_one(scenario: dict, variant: dict, rng, seed: int) -> dict:
+def run_one(scenario: dict, variant: dict, rng, seed: int, trace:list|None) -> dict:
     cfg = scenario["_cfg"]
     ctrl_cfg = cfg["controller"]
     n_windows = 8
@@ -138,6 +140,13 @@ def run_one(scenario: dict, variant: dict, rng, seed: int) -> dict:
                 trips_over += trips
             wait_x_pax = pax*(system.headway_min(r))/2
             pax_total += pax*system.headway_min(r)/2
+            if trace is not None:
+                trace.append({"window":w, "route":r, "line": system.short_name.get(r, r),
+                              "pax": pax,
+                              "trips": trips,
+                              "load": load,
+                              "headway": system.headway_min(r)
+                              })
         vh_total += system.used_vehicle_hours()
         coverages.append(coverage_now(system, stop_routes, population, ctrl_cfg))
 
