@@ -4,6 +4,7 @@ experiment:
   runner: "sada.p4.experiments:run_one"
   base_seed: 4000
   n_runs: 20
+  demand_noise: poisson
 
 gtfs:
   mdb_id: mdb-2868           # feed-ul din Mobility Database indicat în fișă

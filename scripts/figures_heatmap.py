@@ -79,8 +79,7 @@ def fig_heatmap(traces, scenario_name, out):
     cb.ax.axhline(1.0, color="#191919", lw=1)
     cb.set_ticks([0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5], labels=["0", "0,25", "0,5", "0,75", "1,0", "1,25", "≥ 1,5"])
     fig.suptitle(f"Gradul de încărcare pe linii și ferestre de 15 minute — scenariul {scenario_name}", fontsize=12)
-    fig.savefig(out, dpi=200, bbox_inches="tight")
-    plt.close(fig)
+    save(fig, out)
 
 
 # ------------------------------------------------------------------ 2. intervale
@@ -103,8 +102,7 @@ def fig_headways(traces, out, max_headway):
     ax.set_axisbelow(True)
     ax.legend(frameon=False, ncol=3, loc="upper left")
     ax.set_title("Cât de des trece fiecare linie: orarul fix față de controllere (scenariul normal)", fontsize=11)
-    fig.savefig(out, dpi=200, bbox_inches="tight")
-    plt.close(fig)
+    save(fig, out)
 
 
 # ------------------------------------------------------------------ 3. inchiderea in timp
@@ -178,8 +176,7 @@ def fig_timeline(traces, routes, event_window, event_label, vh_per_trip, budget_
     fig.text(0.5, -0.04, "▲▼ = decizie a algoritmului genetic (cursele pe oră adăugate / scoase pe linie, "
              "aplicate din fereastra marcată); linia punctată verticală = începutul perturbării.",
              ha="center", fontsize=8.5, color="#666666")
-    fig.savefig(out, dpi=200, bbox_inches="tight")
-    plt.close(fig)
+    save(fig, out)
 
 
 # ------------------------------------------------------------------ 4. harta acoperirii
@@ -194,8 +191,24 @@ def covered_cells(trace, window, stop_routes, population, ctrl_cfg):
     dist, _ = tree.query(population[["x_m", "y_m"]].to_numpy(), k=1)
     return dist <= ctrl_cfg.get("coverage_radius_m", 400), stops
 
+def weak_zone_outlines(path):
+    """Contururile zonelor cu acces slab, proiectate în Stereo 70 in km."""
+    import json
+    from pyproj import Transformer
+    to_m = Transformer.from_crs("EPSG:4326", "EPSG:3844", always_xy=True)
+    out = []
+    for f in json.load(open(path, encoding="utf-8"))["features"]:
+        geom = f["geometry"]
+        polys = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
+        rings = []
+        for poly in polys:
+            lon, lat = np.array(poly[0]).T
+            xm, ym = to_m.transform(lon, lat)
+            rings.append((np.asarray(xm) / 1000, np.asarray(ym) / 1000))
+        out.append((f["properties"]["zone"], rings))
+    return out
 
-def fig_coverage(traces, stop_routes, population, ctrl_cfg, out, window=4):
+def fig_coverage(traces, stop_routes, population, ctrl_cfg, out, window=4, weak_zones=None):
     base, _ = covered_cells(traces["orar_fix"], window, stop_routes, population, ctrl_cfg)
     ga, stops = covered_cells(traces["alg_genetic"], window, stop_routes, population, ctrl_cfg)
     pop = population["population"].to_numpy()
@@ -213,14 +226,25 @@ def fig_coverage(traces, stop_routes, population, ctrl_cfg, out, window=4):
             ax.scatter(x[mask], y[mask], s=size[mask], c=color, marker="s", lw=0,
                        label=f"{label} ({pop[mask].sum() / total:.1%} din populație)")
     ax.scatter(stops.x_m / 1000, stops.y_m / 1000, s=5, c="#191919", lw=0, label="stație bine deservită (GA)")
+    for k, (name, rings) in enumerate(weak_zones or []):
+        for xs, ys in rings:
+            ax.plot(xs, ys, color="#191919", lw=1.2, ls="--", label="zonă cu acces slab" if k == 0 and xs is rings[0][0] else None)
+        xs, ys = max(rings, key=lambda r: len(r[0]))
+        ax.text(xs.mean(), ys.mean(), name, fontsize=7.5, ha="center", va="center",
+                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
     ax.set_aspect("equal")
     ax.set_xlabel("x [km, Stereo 70]")
     ax.set_ylabel("y [km, Stereo 70]")
-    ax.legend(frameon=False, loc="lower left", fontsize=8.5, markerscale=1.5)
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=8.5, markerscale=1.5)
     ax.set_title(f"Populația la ≤ 400 m de o stație cu interval ≤ 20 min, la {TIMES[window]}\n"
                  f"orar fix {pop[base].sum() / total:.1%} · algoritm genetic {pop[ga].sum() / total:.1%}",
                  fontsize=11)
+    save(fig, out)
+
+def save(fig, out):
+    """salveaza PNG  și PDF  LaTeX,."""
     fig.savefig(out, dpi=200, bbox_inches="tight")
+    fig.savefig(Path(out).with_suffix(".pdf"), bbox_inches="tight")
     plt.close(fig)
 
 
@@ -245,7 +269,7 @@ def main():
 
     normal = next(iter(cfg["scenarios"]))
     fig_headways(all_traces[normal], out / "p4_intervale.png", cfg["controller"].get("max_headway_min", 20))
-    fig_coverage(all_traces[normal], stop_routes, population, cfg["controller"], out / "p4_acoperire_harta.png")
+    fig_coverage(all_traces[normal], stop_routes, population, cfg["controller"], out / "p4_acoperire_harta.png", weak_zones = weak_zone_outlines(cfg["data"]["weak_zones"]))
     print("salvat", out / "p4_intervale.png", "și", out / "p4_acoperire_harta.png")
 
     system = TransitSystem.from_files(cfg)
