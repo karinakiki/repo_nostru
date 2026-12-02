@@ -19,6 +19,8 @@ from scipy.spatial import cKDTree
 from sada.config import load_config
 from sada.p4.coverage import load_coverage_data, well_served_stops
 from sada.p4.experiments import run_one
+from sada.p4.experiments import closure_shares, route_id_of, routes_in_zone, window_of
+from sada.p4.system import TransitSystem
 
 
 VARIANTS = {"orar_fix": ("Orar fix (S0)", "C0"),
@@ -106,25 +108,76 @@ def fig_headways(traces, out, max_headway):
 
 
 # ------------------------------------------------------------------ 3. inchiderea in timp
-def fig_closure(traces, routes, closed_window, out):
-    fig, axes = plt.subplots(1, len(routes), figsize=(4 * len(routes), 3.6), sharey=True)
-    for ax, r in zip(np.atleast_1d(axes), routes):
-        for v in ["regula", "alg_genetic", "orar_fix"]:      # orarul fix ultimul
-            t = traces[v]
-            s = t[t.route == r].set_index("window")["load"].reindex(range(8))
-            ax.plot(range(8), s.to_numpy(), marker="o", ms=4, lw=2, color=VARIANTS[v][1], label=VARIANTS[v][0],
-                    ls=":" if v == "orar_fix" else "-", zorder=3 if v == "orar_fix" else 2)
-        ax.axvline(closed_window - 0.5, color="#191919", lw=1, ls=":")
-        ax.axhline(1.0, color="#999999", lw=0.8)
-        name = traces["orar_fix"].loc[traces["orar_fix"].route == r, "line"].iloc[0]
-        ax.set_title(f"Linia {name}", fontsize=11)
-        ax.set_xticks(range(8), TIMES, rotation=45)
-        ax.grid(axis="y", color="#e5e5e5", lw=0.8)
-    np.atleast_1d(axes)[0].set_ylabel("Grad de încărcare")
-    np.atleast_1d(axes)[0].text(closed_window - 0.4, ax.get_ylim()[1] * 0.97, "linia 9 se închide",
-                                fontsize=8.5, va="top")
-    np.atleast_1d(axes)[-1].legend(frameon=False, loc="lower right", fontsize=8.5)
-    fig.suptitle("Liniile care preiau pasagerii tramvaiului 9 după închidere", fontsize=12, y=1.04)
+def fig_timeline(traces, routes, event_window, event_label, vh_per_trip, budget_vh, title, out):
+    """Pentru fiecare linie afectata: incarcarea (sus) si cursele pe fereastra (jos), cu deciziile
+    algoritmului genetic marcate; in dreapta, orele-vehicul folosite fata de buget."""
+    n = len(routes)
+    fig = plt.figure(figsize=(3.3 * n + 3.6, 6.2))
+    gs = fig.add_gridspec(2, n + 1, height_ratios=[3, 2], width_ratios=[1] * n + [1.1], hspace=0.12, wspace=0.32)
+    names = traces["orar_fix"].drop_duplicates("route").set_index("route")["line"]
+    draw_order = ["regula", "alg_genetic", "orar_fix"]          # orarul fix ultimul
+
+    for k, r in enumerate(routes):
+        ax_load = fig.add_subplot(gs[0, k])
+        ax_trip = fig.add_subplot(gs[1, k], sharex=ax_load)
+        for v in draw_order:
+            t = traces[v][traces[v].route == r].set_index("window").reindex(range(8))
+            style = dict(color=VARIANTS[v][1], lw=2, ls=":" if v == "orar_fix" else "-",
+                         zorder=3 if v == "orar_fix" else 2)
+            ax_load.plot(range(8), t["load"].to_numpy(), marker="o", ms=3.5, label=VARIANTS[v][0], **style)
+            ax_trip.step(range(8), t["trips"].to_numpy() * 4, where="mid", **style)   # curse pe ora, pe sens
+
+        # decizii GA
+        ga = traces["alg_genetic"][traces["alg_genetic"].route == r].set_index("window").reindex(range(8))
+        delta = ga["trips"].diff() * 4
+        for w in range(1, 8):
+            d = delta.iloc[w]
+            if np.isfinite(d) and abs(d) > 0.05:
+                ax_trip.annotate(f"{d:+.1f}", (w, ga["trips"].iloc[w] * 4), xytext=(0, 7 if d > 0 else -11),
+                                 textcoords="offset points", ha="center", fontsize=7.5, color=VARIANTS["alg_genetic"][1])
+                ax_load.plot(w, ga["load"].iloc[w], marker="^" if d > 0 else "v", ms=8,
+                             color=VARIANTS["alg_genetic"][1], zorder=4)
+
+        for ax in (ax_load, ax_trip):
+            ax.axvline(event_window - 0.5, color="#191919", lw=1, ls="--")
+            ax.grid(axis="y", color="#e5e5e5", lw=0.8)
+            ax.set_axisbelow(True)
+        ax_load.axhline(1.0, color="#999999", lw=0.8)
+        ax_load.set_title(f"Linia {names[r]}", fontsize=11)
+        ax_load.tick_params(labelbottom=False)
+        ax_trip.set_xticks(range(8), TIMES, rotation=45)
+        ax_trip.set_ylim(bottom=0)
+        if k == 0:
+            ax_load.set_ylabel("Grad de încărcare")
+            ax_trip.set_ylabel("Curse pe oră, pe sens")
+            ax_load.annotate(event_label, (event_window - 0.45, 0.98), xycoords=("data", "axes fraction"),
+                             fontsize=8.5, va="top")
+
+    # buget: orele-vehicul folosite în fiecare fereastra
+    ax_b = fig.add_subplot(gs[:, n])
+    for v in draw_order:
+        t = traces[v]
+        used = (t["trips"] * t["route"].map(vh_per_trip)).groupby(t["window"]).sum().reindex(range(8))
+        ax_b.plot(range(8), used.to_numpy(), marker="o", ms=3.5, lw=2, color=VARIANTS[v][1],
+                  ls=":" if v == "orar_fix" else "-", label=VARIANTS[v][0], zorder=3 if v == "orar_fix" else 2)
+    ax_b.axhline(budget_vh, color="#a8201a", lw=1, ls="--")
+    ax_b.text(0, budget_vh * 1.03, f"buget S0 = {budget_vh:.2f}", color="#a8201a", fontsize=8.5, va="bottom")
+    ax_b.axvline(event_window - 0.5, color="#191919", lw=1, ls="--")
+    ax_b.set_ylim(0, budget_vh * 1.15)
+    ax_b.set_xticks(range(8), TIMES, rotation=45)
+    ax_b.set_ylabel("Ore-vehicul folosite pe fereastră")
+    ax_b.yaxis.set_label_position("right")
+    ax_b.yaxis.tick_right()
+    ax_b.spines["right"].set_visible(True)
+    ax_b.spines["left"].set_visible(False)
+    ax_b.set_title("Bugetul", fontsize=11)
+    ax_b.grid(axis="y", color="#e5e5e5", lw=0.8)
+    ax_b.legend(frameon=False, loc="lower left", fontsize=8.5)
+
+    fig.suptitle(title, fontsize=12, y=0.99)
+    fig.text(0.5, -0.04, "▲▼ = decizie a algoritmului genetic (cursele pe oră adăugate / scoase pe linie, "
+             "aplicate din fereastra marcată); linia punctată verticală = începutul perturbării.",
+             ha="center", fontsize=8.5, color="#666666")
     fig.savefig(out, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -195,20 +248,28 @@ def main():
     fig_coverage(all_traces[normal], stop_routes, population, cfg["controller"], out / "p4_acoperire_harta.png")
     print("salvat", out / "p4_intervale.png", "și", out / "p4_acoperire_harta.png")
 
-    for sc, spec in cfg["scenarios"].items():               # figura pentru inchiderea unei linii
-        lc = (spec or {}).get("line_closure")
-        if not lc:
+    system = TransitSystem.from_files(cfg)
+    for sc, spec in cfg["scenarios"].items():
+        spec = spec or {}
+        if "line_closure" in spec:
+            lc = spec["line_closure"]
+            closed = route_id_of(system, lc["route"])
+            shares = closure_shares(stop_routes, closed, system.routes)
+            routes = sorted(shares, key=shares.get, reverse=True)[:3]
+            label = f"linia {lc['route']} se inchide"
+            title = f"Inchiderea liniei {lc['route']} la {lc['from'][:5]}: liniile care ii preiau pasagerii"
+            ev = window_of(lc["from"])
+        elif "demand_increase" in spec:
+            di = spec["demand_increase"]
+            routes = routes_in_zone(stop_routes, population, di["zone"], system.routes)
+            label = f"+{di['factor'] - 1:.0%} cerere"
+            title = f"Cererea crește cu {di['factor'] - 1:.0%} în zona {di['zone']} la {di['from'][:5]}"
+            ev = window_of(di["from"])
+        else:
             continue
-        from sada.p4.experiments import closure_shares, route_id_of, window_of
-        from sada.p4.system import TransitSystem
-        system = TransitSystem.from_files(cfg)
-        closed = route_id_of(system, lc["route"])
-        shares = closure_shares(stop_routes, closed, system.routes)
-        targets = sorted(shares, key=shares.get, reverse=True)[:3]
-        fig_closure(all_traces[sc], targets, window_of(lc["from"]), out / "p4_inchidere_timp.png")
-        print("salvat", out / "p4_inchidere_timp.png")
-        break
-
+        path = out / f"p4_timp_{sc}.png"
+        fig_timeline(all_traces[sc], routes, ev, label, system.vh_per_trip, system.budget_vh, title, path)
+        print("salvat", path)
 
 if __name__ == "__main__":
     main()
