@@ -115,7 +115,7 @@ def run_one(scenario: dict, variant: dict, rng, seed: int, trace:list|None = Non
     elif kind == "rule":
         ctrl = SimpleRuleController(ctrl_cfg)
     elif kind == "ga":
-        ctrl = GAController(cfg, rng=rng)
+        ctrl = GAController(ctrl_cfg, rng=rng)
     else:
         raise ValueError("Unknown controller type")
     trips_total = 0.0
@@ -138,8 +138,8 @@ def run_one(scenario: dict, variant: dict, rng, seed: int, trace:list|None = Non
             trips_total += trips
             if load > 1:
                 trips_over += trips
-            wait_x_pax = pax*(system.headway_min(r))/2
-            pax_total += pax*system.headway_min(r)/2
+            wait_x_pax += pax * system.headway_min(r) / 2
+            pax_total += pax
             if trace is not None:
                 trace.append({"window":w, "route":r, "line": system.short_name.get(r, r),
                               "pax": pax,

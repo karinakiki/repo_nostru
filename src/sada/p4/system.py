@@ -94,7 +94,7 @@ class TransitSystem:
 
         s0 = pd.read_csv(cfg["data"]["s0"])
         loads = pd.read_csv(cfg["data"]["loads"])
-        cap_mode = pd.read_csv(cfg["data"]["capacities"]).set_index("mode")["capacity"]\
+        cap_mode = pd.read_csv(cfg["data"]["capacities"]).set_index("mode")["capacity"]
 
         s0 = s0[s0.route_id.isin(set(loads.route_id))]
         g = s0.groupby("route_id").agg(n_trips=("n_trips", "sum"), n_dir=("direction_id", "nunique"),
