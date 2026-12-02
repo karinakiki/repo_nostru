@@ -94,7 +94,7 @@ def apply_perturbations(system, scenario: dict, w: int, stop_routes, population,
 
     return events
 
-def run_one(scenario: dict, variant: dict, rng, seed: int, trace:list|None) -> dict:
+def run_one(scenario: dict, variant: dict, rng, seed: int, trace:list|None = None) -> dict:
     cfg = scenario["_cfg"]
     ctrl_cfg = cfg["controller"]
     n_windows = 8
