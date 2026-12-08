@@ -32,6 +32,10 @@ controller:
   max_headway_min: 20        # niciun interval peste atât (exemplu)
   coverage_radius_m: 400
   coverage_headway_min: 20
+  deadhead:                   # drumul in gol al vehiculelor mutate intre linii
+    enabled: false
+    speed_kmh: 20             # viteza medie in oras fara opriri in statii
+    detour: 1.3               #ocolul strazilor
 
 scenarios:
   s0_normal:        {}
