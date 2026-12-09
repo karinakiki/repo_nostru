@@ -155,7 +155,10 @@ def fig_timeline(traces, routes, event_window, event_label, vh_per_trip, budget_
     ax_b = fig.add_subplot(gs[:, n])
     for v in draw_order:
         t = traces[v]
-        used = (t["trips"] * t["route"].map(vh_per_trip)).groupby(t["window"]).sum().reindex(range(8))
+        used = (t["trips"] * t["route"].map(vh_per_trip)).groupby(t["window"]).sum()
+        if "deadhead_vh" in t:
+            used = used + t.groupby("window")["deadhead_vh"].first()
+        used = used.reindex(range(8))
         ax_b.plot(range(8), used.to_numpy(), marker="o", ms=3.5, lw=2, color=VARIANTS[v][1],
                   ls=":" if v == "orar_fix" else "-", label=VARIANTS[v][0], zorder=3 if v == "orar_fix" else 2)
     ax_b.axhline(budget_vh, color="#a8201a", lw=1, ls="--")
@@ -163,7 +166,7 @@ def fig_timeline(traces, routes, event_window, event_label, vh_per_trip, budget_
     ax_b.axvline(event_window - 0.5, color="#191919", lw=1, ls="--")
     ax_b.set_ylim(0, budget_vh * 1.15)
     ax_b.set_xticks(range(8), TIMES, rotation=45)
-    ax_b.set_ylabel("Ore-vehicul folosite pe fereastră")
+    ax_b.set_ylabel("Ore-vehicul folosite pe fereastră, inclusiv in gol (deadhead)")
     ax_b.yaxis.set_label_position("right")
     ax_b.yaxis.tick_right()
     ax_b.spines["right"].set_visible(True)

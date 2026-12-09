@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
+from sada.p4 import deadhead
 from sada.p4.baseline import headways
 from sada.p4.system import TransitSystem
 from sada.p4.controller import SimpleRuleController, GAController
@@ -128,6 +129,8 @@ def run_one(scenario: dict, variant: dict, rng, seed: int, trace:list|None = Non
     for w in range(n_windows):
         system.window = w
         apply_perturbations(system, scenario, w, stop_routes, population)
+        dh_now = system.deadhead_vh
+        system.deadhead_vh = 0
 
         for r in system.routes:
             if r in system.closed:
@@ -145,9 +148,11 @@ def run_one(scenario: dict, variant: dict, rng, seed: int, trace:list|None = Non
                               "pax": pax,
                               "trips": trips,
                               "load": load,
-                              "headway": system.headway_min(r)
+                              "headway": system.headway_min(r),
+                              "deadheah_vh":dh_now,
                               })
         vh_total += system.used_vehicle_hours()
+        vh_total+=dh_now
         coverages.append(coverage_now(system, stop_routes, population, ctrl_cfg))
 
         if ctrl is not None:

@@ -12,7 +12,7 @@ from sada.p4.ga_alloc import allocate
 from pathlib import Path
 
 from sada.mapek import Controller
-
+from sada.p4.deadhead import deadhead_to
 
 class SimpleRuleController(Controller):
     """P: mută o cursă de pe linia cea mai puțin încărcată pe cea mai încărcată,
@@ -90,6 +90,7 @@ class GAController(SimpleRuleController):
             m["vh_per_trip"] = {r: system.vh_per_trip[r] for r in open_routes}
             m["capacity"] = {r: system.capacity[r] for r in open_routes}
             m["budget_vh"] = system.budget_vh
+            m["deadhead_to"] = deadhead_to(system.deadhead_h, open_routes)
             return m
 
         def analyze(self, m, t):
@@ -111,6 +112,7 @@ class GAController(SimpleRuleController):
                 "capacity": m["capacity"],
                 "budget_vh": m["budget_vh"],
                 "window_min": self.window_min,
+                "deadhead_to": m["deadhead_to"],
                 "scale": 16,
             }
             new = allocate(state, self.k.config, self.rng)
@@ -122,9 +124,13 @@ class GAController(SimpleRuleController):
 
         # ---- E: Execute
         def execute(self, system, action, t):
+            dh = deadhead_to(system.deadhead_h, list(action["allocation"]))
             for r, n in action["allocation"].items():
+                system.deadhead_vh += max(0.0, n - system.trips[r]) * dh[r]  # drum în gol pentru cursele adăugate
                 system.trips[r] = n
-            rest = system.budget_vh - system.used_vehicle_hours()
+            rest = system.budget_vh - system.used_vehicle_hours() - system.deadhead_vh
             if rest > 1e-9:
                 worst = max(action["allocation"], key=lambda r: system.load_factor(r))
-                system.trips[worst] += rest / system.vh_per_trip[worst]
+                add = rest / (system.vh_per_trip[worst] + dh[worst])
+                system.trips[worst] += add
+                system.deadhead_vh += add * dh[worst]

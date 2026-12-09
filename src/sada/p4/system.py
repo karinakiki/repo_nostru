@@ -32,6 +32,8 @@ class TransitSystem:
     window: int = 0
     closed: set = field(default_factory=set)
     demand_factor: dict = field(default_factory=dict)     # perturbări: linie -> factor
+    deadhead_h: dict = field(default_factory=dict)  # drum in gol: (src, dst) -> ore pe vehicul mutat
+    deadhead_vh: float = 0.0
 
     def __post_init__(self):
         if self.budget_vh is None:
@@ -41,7 +43,7 @@ class TransitSystem:
     def used_vehicle_hours(self) -> float:
         return float(sum(self.trips[r] * self.vh_per_trip[r] for r in self.routes))
 
-    def headway_min(self, r) -> float:
+    def headway_min(self, r) -> float:#interval dintre 2 vehicule intr-o linie
         return self.window_min / self.trips[r] if self.trips[r] > 0 else math.inf
 
     def passengers(self, r, w: int | None = None) -> float:
@@ -49,9 +51,9 @@ class TransitSystem:
         return float(self.demand.get((r, w), 0.0)) * self.demand_factor.get(r, 1.0)
 
     def load_factor(self, r, w: int | None = None) -> float:
-        offered = self.trips[r] * self.capacity[r]
+        offered = self.trips[r] * self.capacity[r] #offered capaciti per vehicle
         pax = self.passengers(r, w)
-        return pax / offered if offered > 0 else (math.inf if pax > 0 else 0.0)
+        return pax / offered if offered > 0 else (math.inf if pax > 0 else 0.0)#oameni/loc
 
     def mean_wait_min(self, w: int | None = None) -> float:
         """Timpul mediu de așteptare (jumătate din interval), ponderat cu pasagerii."""
@@ -66,7 +68,10 @@ class TransitSystem:
         """Mută n curse de pe src pe dst, convertind prin ore-vehicul (bugetul rămâne același)."""
         vh = n * self.vh_per_trip[src]
         self.trips[src] -= n
-        self.trips[dst] += vh / self.vh_per_trip[dst]
+        d = self.deadhead_h.get((src, dst), 0.0)               # ore de drum în gol pe cursă mutată
+        added = vh / (self.vh_per_trip[dst] + d)               # o parte din ore se duc pe drumul în gol
+        self.trips[dst] += added
+        self.deadhead_vh += added * d
 
     def close_route(self, r, release_vehicles: bool) -> None:
         """Scoate linia din circulație. Dacă release_vehicles, bugetul rămâne același (vehiculele
@@ -109,11 +114,13 @@ class TransitSystem:
             capacity[r] = float(cap_mode[row["mode"]])
 
         demand = {(r.route_id, int(r.window)): float(r.passengers) for r in loads.itertuples()}
+        #initializare system
         system = cls(routes, trips, vh_per_trip, capacity, demand, window_min=win)
         system.mode = g["mode"].to_dict()
         system.short_name = g["name"].astype(str).to_dict()
+        from .deadhead import deadhead_matrix
+        system.deadhead_h = deadhead_matrix(cfg, routes)
         return system
-
 
 
 
