@@ -20,7 +20,7 @@ def _matrix(gtfs_dir: str, date: str, t0: str, t1: str, routes: tuple,
         ids = set(g["first_stop"]) | set(g["last_stop"])
         ends[r] = xy.loc[sorted(ids & set(xy.index))].to_numpy()
 
-    out = {}
+    out = {} #distanta
     for src in routes:
         for dst in routes:
             if src == dst or src not in ends or dst not in ends:
