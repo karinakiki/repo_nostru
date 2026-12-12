@@ -27,3 +27,5 @@ raport/latex/*.out
 raport/latex/*.fls
 raport/latex/*.fdb_latexmk
 raport/latex/main.pdf
+
+.idea/
