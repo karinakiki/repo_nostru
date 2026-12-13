@@ -147,7 +147,7 @@ def run_one(scenario: dict, variant: dict, rng, seed: int, trace:list|None = Non
                               "trips": trips,
                               "load": load,
                               "headway": system.headway_min(r),
-                              "deadheah_vh":dh_now,
+                              "deadhead_vh":dh_now,
                               })
         vh_total += system.used_vehicle_hours()
         vh_total+=dh_now
