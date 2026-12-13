@@ -11,7 +11,6 @@ results/*
 !results/.gitkeep
 
 # date brute mari (se descarcă cu scripturile din scripts/)
-data/raw/*
 !data/raw/.gitkeep
 
 # fișiere de sistem
