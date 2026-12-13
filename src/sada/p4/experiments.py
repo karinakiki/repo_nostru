@@ -19,8 +19,6 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
-from sada.p4 import deadhead
-from sada.p4.baseline import headways
 from sada.p4.system import TransitSystem
 from sada.p4.controller import SimpleRuleController, GAController
 from sada.p4.coverage import load_coverage_data, coverage_now
